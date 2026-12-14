@@ -34,11 +34,24 @@ function baseHeaders(): Record<string, string> {
     'Accept': 'application/json',
     'Content-Type': 'application/json',
     'Referer': 'https://movieboxhd.net/',
-    'X-Client-Token': generateClientToken(),
     'X-Client-Info': JSON.stringify({ timezone: 'Africa/Nairobi' }),
     'X-No-High-Risk-Restrict': '0',
     'X-Request-Lang': 'en',
   }
+}
+
+/** Headers for unauthenticated (bootstrap) requests — carries a fresh client token. */
+function clientHeaders(): Record<string, string> {
+  return { ...baseHeaders(), 'X-Client-Token': generateClientToken() }
+}
+
+/**
+ * Headers for authenticated requests. The API rejects requests that carry BOTH
+ * an `Authorization: Bearer` token and an `X-Client-Token` ("invalid token"),
+ * so authenticated calls must omit the client token.
+ */
+function authHeaders(token: string): Record<string, string> {
+  return { ...baseHeaders(), Authorization: `Bearer ${token}` }
 }
 
 async function fetchWithTimeout(url: string, options: RequestInit = {}): Promise<Response> {
@@ -60,7 +73,7 @@ async function getBearerToken(): Promise<string | null> {
   tokenRefreshPromise = (async () => {
     try {
       const res = await fetchWithTimeout(`${API_BASE}/wefeed-h5api-bff/subject/trending?page=1&perPage=1`, {
-        headers: baseHeaders(),
+        headers: clientHeaders(),
       })
       if (!res.ok) return null
       const xu = res.headers.get('x-user')
@@ -90,7 +103,7 @@ async function searchTitle(keyword: string): Promise<SearchHit[]> {
   try {
     const res = await fetchWithTimeout(`${API_BASE}/wefeed-h5api-bff/subject/search`, {
       method: 'POST',
-      headers: { ...baseHeaders(), Authorization: `Bearer ${bearer}` },
+      headers: authHeaders(bearer),
       body: JSON.stringify({ keyword, page: 1, perPage: 12, subjectType: 0 }),
     })
     if (!res.ok) return []
@@ -116,7 +129,7 @@ async function getDetail(subjectId: string): Promise<DetailResponse['data'] | nu
   if (!bearer) return null
   try {
     const res = await fetchWithTimeout(`${API_BASE}/wefeed-h5api-bff/detail?subjectId=${subjectId}`, {
-      headers: { ...baseHeaders(), Authorization: `Bearer ${bearer}` },
+      headers: authHeaders(bearer),
     })
     if (!res.ok) return null
     const json = (await res.json()) as DetailResponse
@@ -165,9 +178,12 @@ interface CaptionResponse {
 
 async function tryApiFallback(detailPath: string): Promise<string | null> {
   try {
+    const bearer = await getBearerToken()
+    const headers = bearer ? authHeaders(bearer) : clientHeaders()
+
     const detailRes = await fetchWithTimeout(
       `${API_BASE}/wefeed-h5api-bff/detail?detailPath=${detailPath}`,
-      { headers: baseHeaders() },
+      { headers },
     )
     if (!detailRes.ok) return null
 
@@ -187,7 +203,7 @@ async function tryApiFallback(detailPath: string): Promise<string | null> {
     for (const src of sources) {
       const capRes = await fetchWithTimeout(
         `${API_BASE}/wefeed-h5api-bff/subject/caption?format=${src.format}&id=${src.id}&subjectId=${subjectId}&detailPath=${detailPath}`,
-        { headers: { ...baseHeaders(), 'X-Client-Token': generateClientToken() } },
+        { headers },
       )
       if (!capRes.ok) continue
 
@@ -226,7 +242,49 @@ function pickBestMatch(hits: SearchHit[], query: string, year: string): SearchHi
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const { url, q, year: yearParam } = req.query
+  const { url, q, year: yearParam, stream, filename } = req.query
+
+  // Stream the resolved media through our own origin so the browser can read
+  // the bytes (the CDN does not send CORS headers) and save them to disk.
+  if (stream && typeof stream === 'string') {
+    res.setHeader('Access-Control-Allow-Origin', '*')
+    try {
+      const upstream = await fetchWithTimeout(stream, {
+        headers: {
+          'User-Agent': baseHeaders()['User-Agent'],
+          Referer: 'https://moviebox.ph/',
+          Accept: '*/*',
+        },
+      })
+      if (!upstream.ok || !upstream.body) {
+        return res.status(502).json({ error: `Upstream responded ${upstream.status}` })
+      }
+
+      const contentType = upstream.headers.get('content-type') || 'application/octet-stream'
+      const contentLength = upstream.headers.get('content-length')
+      const name = typeof filename === 'string' && filename ? filename : 'video.mp4'
+
+      res.setHeader('Content-Type', contentType)
+      if (contentLength) res.setHeader('Content-Length', contentLength)
+      res.setHeader('Accept-Ranges', 'none')
+      res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}`)
+
+      const reader = upstream.body.getReader()
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value) res.write(Buffer.from(value))
+      }
+      res.end()
+      return
+    } catch (err) {
+      if (!res.headersSent) {
+        return res.status(502).json({ error: err instanceof Error ? err.message : 'Stream failed' })
+      }
+      res.end()
+      return
+    }
+  }
 
   if (url && typeof url === 'string') {
     const html = await fetchHtml(url)

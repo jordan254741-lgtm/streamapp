@@ -261,6 +261,21 @@ export interface DownloadResult {
   likelyPreview: boolean
 }
 
+/**
+ * Media CDNs (e.g. MovieBox/macdn) do not send CORS headers, so a direct
+ * browser fetch fails. Route cross-origin media through our own /api proxy so
+ * the response is same-origin and can be read into a Blob.
+ */
+function proxyMediaUrl(url: string): string {
+  try {
+    const parsed = new URL(url, window.location.href)
+    if (parsed.origin === window.location.origin) return parsed.toString()
+  } catch {
+    return url
+  }
+  return `/api/moviebox?stream=${encodeURIComponent(url)}`
+}
+
 export async function downloadVideo(
   url: string,
   suggestedName: string,
@@ -273,7 +288,7 @@ export async function downloadVideo(
   if (kind === 'hls') {
     blob = await downloadHls(url, onProgress, signal)
   } else {
-    blob = await fetchWithProgress(url, onProgress, signal)
+    blob = await fetchWithProgress(proxyMediaUrl(url), onProgress, signal)
   }
 
   const likelyPreview = blob.size > 0 && blob.size < 25 * 1024 * 1024
