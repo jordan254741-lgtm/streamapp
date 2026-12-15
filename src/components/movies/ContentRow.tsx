@@ -24,7 +24,14 @@ interface ContentRowProps {
   noHeader?: boolean
 }
 
-export default function ContentRow({ title = '', items: propItems, fetchFn, onItemClick, onMovieClick, noHeader }: ContentRowProps) {
+export default function ContentRow({
+  title = '',
+  items: propItems,
+  fetchFn,
+  onItemClick,
+  onMovieClick,
+  noHeader,
+}: ContentRowProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(true)
@@ -43,8 +50,12 @@ export default function ContentRow({ title = '', items: propItems, fetchFn, onIt
         if (!cancelled) setFetchedItems(data?.results || [])
       })
       .catch(console.error)
-      .finally(() => { if (!cancelled) setFetching(false) })
-    return () => { cancelled = true }
+      .finally(() => {
+        if (!cancelled) setFetching(false)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [fetchFn, propItems])
 
   const updateScrollButtons = () => {
@@ -83,7 +94,9 @@ export default function ContentRow({ title = '', items: propItems, fetchFn, onIt
             {title}
             <svg
               className={`w-4 h-4 text-warm-400 transition sm:hidden ${collapsed ? '' : 'rotate-180'}`}
-              fill="none" stroke="currentColor" viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
             >
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
             </svg>
@@ -120,7 +133,7 @@ export default function ContentRow({ title = '', items: propItems, fetchFn, onIt
           )}
         </div>
       )}
-      <div className={`relative ${noHeader ? '' : (collapsed ? 'hidden sm:block' : '')}`}>
+      <div className={`relative ${noHeader ? '' : collapsed ? 'hidden sm:block' : ''}`}>
         {!fetching && canScrollLeft && (
           <div className="absolute left-0 top-0 bottom-2 w-8 bg-gradient-to-r from-warm-50 to-transparent z-10 pointer-events-none" />
         )}
@@ -134,7 +147,9 @@ export default function ContentRow({ title = '', items: propItems, fetchFn, onIt
         >
           {fetching ? (
             <>
-              {Array.from({ length: 8 }).map((_, i) => <SkeletonCard key={i} />)}
+              {Array.from({ length: 8 }).map((_, i) => (
+                <SkeletonCard key={i} />
+              ))}
             </>
           ) : (
             items.map(movie => {

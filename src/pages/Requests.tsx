@@ -6,9 +6,9 @@ import { supabase } from '../lib/supabase'
 import type { Request } from '../types'
 
 const STATUS_STYLES: Record<string, string> = {
-  pending:  'bg-yellow-50 text-yellow-800 border border-yellow-300',
+  pending: 'bg-yellow-50 text-yellow-800 border border-yellow-300',
   sourcing: 'bg-blue-50 text-blue-800 border border-blue-300',
-  available:'bg-green-50 text-green-800 border border-green-300',
+  available: 'bg-green-50 text-green-800 border border-green-300',
   rejected: 'bg-red-50 text-red-800 border border-red-300',
 }
 
@@ -26,7 +26,10 @@ export default function Requests({ user }: RequestsProps) {
   const [duplicate, setDuplicate] = useState<Request | null>(null)
   const [success, setSuccess] = useState('')
   const [form, setForm] = useState({
-    title: '', release_year: '', language: '', notes: ''
+    title: '',
+    release_year: '',
+    language: '',
+    notes: '',
   })
 
   const fetchAll = useCallback(async () => {
@@ -40,9 +43,7 @@ export default function Requests({ user }: RequestsProps) {
     for (const v of (allVotes || []) as Array<{ request_id: string }>) {
       counts[v.request_id] = (counts[v.request_id] || 0) + 1
     }
-    const sorted = ((reqs as Request[]) || []).sort(
-      (a, b) => (counts[b.id] || 0) - (counts[a.id] || 0),
-    )
+    const sorted = ((reqs as Request[]) || []).sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0))
     setRequests(sorted)
     setVoteCounts(counts)
     setUserVotes(new Set(((myVotes || []) as Array<{ request_id: string }>).map(v => v.request_id)))
@@ -71,10 +72,8 @@ export default function Requests({ user }: RequestsProps) {
     })
 
     const { error } = alreadyVoted
-      ? await supabase.from('request_votes')
-          .delete().eq('user_id', user.id).eq('request_id', req.id)
-      : await supabase.from('request_votes')
-          .insert({ user_id: user.id, request_id: req.id })
+      ? await supabase.from('request_votes').delete().eq('user_id', user.id).eq('request_id', req.id)
+      : await supabase.from('request_votes').insert({ user_id: user.id, request_id: req.id })
 
     if (error) {
       console.error('Vote failed:', error)
@@ -92,11 +91,11 @@ export default function Requests({ user }: RequestsProps) {
   }
 
   const checkDuplicate = async (title: string) => {
-    if (title.length < 2) { setDuplicate(null); return }
-    const { data } = await supabase.from('requests')
-      .select('*')
-      .ilike('title', `%${title}%`)
-      .limit(1)
+    if (title.length < 2) {
+      setDuplicate(null)
+      return
+    }
+    const { data } = await supabase.from('requests').select('*').ilike('title', `%${title}%`).limit(1)
     setDuplicate(data && data.length > 0 ? (data[0] as Request) : null)
   }
 
@@ -134,10 +133,15 @@ export default function Requests({ user }: RequestsProps) {
       <div className="flex items-center justify-between mb-6">
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold text-warm-900">Movie Requests</h1>
-          <p className="text-warm-500 text-xs sm:text-sm mt-1">Vote for movies you want added. Most voted gets added first.</p>
+          <p className="text-warm-500 text-xs sm:text-sm mt-1">
+            Vote for movies you want added. Most voted gets added first.
+          </p>
         </div>
         <button
-          onClick={() => { setShowForm(f => !f); setDuplicate(null) }}
+          onClick={() => {
+            setShowForm(f => !f)
+            setDuplicate(null)
+          }}
           className="bg-crimson hover:bg-crimson-hover text-white px-4 sm:px-5 py-2 rounded-lg font-semibold transition text-sm whitespace-nowrap ml-4"
         >
           {showForm ? 'Cancel' : '+ Request Movie'}
@@ -156,15 +160,21 @@ export default function Requests({ user }: RequestsProps) {
 
           {duplicate && (
             <div className="bg-yellow-50 border border-yellow-300 rounded-lg p-4 mb-4">
-              <p className="text-yellow-800 text-sm font-medium mb-2">
-                Similar request already exists:
+              <p className="text-yellow-800 text-sm font-medium mb-2">Similar request already exists:</p>
+              <p className="text-warm-900 font-semibold">
+                {duplicate.title}
+                {duplicate.release_year && (
+                  <span className="text-warm-500 font-normal ml-2">({duplicate.release_year})</span>
+                )}
               </p>
-              <p className="text-warm-900 font-semibold">{duplicate.title}
-                {duplicate.release_year && <span className="text-warm-500 font-normal ml-2">({duplicate.release_year})</span>}
+              <p className="text-warm-500 text-sm mt-1">
+                {voteCounts[duplicate.id] ?? duplicate.vote_count} votes · {duplicate.status}
               </p>
-              <p className="text-warm-500 text-sm mt-1">{voteCounts[duplicate.id] ?? duplicate.vote_count} votes · {duplicate.status}</p>
               <button
-                onClick={() => { handleVote(duplicate); setShowForm(false) }}
+                onClick={() => {
+                  handleVote(duplicate)
+                  setShowForm(false)
+                }}
                 className="mt-3 bg-yellow-500 hover:bg-yellow-600 text-white px-4 py-2 rounded-lg text-sm font-medium"
               >
                 Upvote this instead
@@ -176,7 +186,9 @@ export default function Requests({ user }: RequestsProps) {
             <div>
               <label className="text-sm text-warm-600 mb-1 block">Movie Title *</label>
               <input
-                type="text" placeholder="e.g. The Dark Knight" value={form.title}
+                type="text"
+                placeholder="e.g. The Dark Knight"
+                value={form.title}
                 onChange={handleTitleChange}
                 className="w-full bg-card border border-warm-200 rounded-lg px-4 py-3 text-warm-900 placeholder-warm-400 outline-none focus:border-crimson transition"
                 required
@@ -186,16 +198,21 @@ export default function Requests({ user }: RequestsProps) {
               <div>
                 <label className="text-sm text-warm-600 mb-1 block">Release Year</label>
                 <input
-                  type="number" placeholder="e.g. 2008" value={form.release_year}
+                  type="number"
+                  placeholder="e.g. 2008"
+                  value={form.release_year}
                   onChange={e => setForm(f => ({ ...f, release_year: e.target.value }))}
-                  min="1900" max="2026"
+                  min="1900"
+                  max="2026"
                   className="w-full bg-card border border-warm-200 rounded-lg px-4 py-3 text-warm-900 placeholder-warm-400 outline-none focus:border-crimson transition"
                 />
               </div>
               <div>
                 <label className="text-sm text-warm-600 mb-1 block">Language</label>
                 <input
-                  type="text" placeholder="e.g. English, Swahili" value={form.language}
+                  type="text"
+                  placeholder="e.g. English, Swahili"
+                  value={form.language}
                   onChange={e => setForm(f => ({ ...f, language: e.target.value }))}
                   className="w-full bg-card border border-warm-200 rounded-lg px-4 py-3 text-warm-900 placeholder-warm-400 outline-none focus:border-crimson transition"
                 />
@@ -204,14 +221,18 @@ export default function Requests({ user }: RequestsProps) {
             <div>
               <label className="text-sm text-warm-600 mb-1 block">Notes (optional)</label>
               <textarea
-                placeholder="Any extra details..." value={form.notes}
+                placeholder="Any extra details..."
+                value={form.notes}
                 onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
                 rows={2}
                 className="w-full bg-card border border-warm-200 rounded-lg px-4 py-3 text-warm-900 placeholder-warm-400 outline-none focus:border-crimson transition resize-none"
               />
             </div>
-            <button type="submit" disabled={submitting}
-              className="bg-crimson hover:bg-crimson-hover text-white py-3 rounded-lg font-semibold transition disabled:opacity-50">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="bg-crimson hover:bg-crimson-hover text-white py-3 rounded-lg font-semibold transition disabled:opacity-50"
+            >
               {submitting ? 'Submitting...' : 'Submit Request'}
             </button>
           </form>
@@ -221,7 +242,10 @@ export default function Requests({ user }: RequestsProps) {
       {loading ? (
         <div className="flex flex-col gap-3 animate-pulse">
           {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="bg-card border border-warm-200 rounded-xl p-4 sm:p-5 flex items-center gap-3 sm:gap-5">
+            <div
+              key={i}
+              className="bg-card border border-warm-200 rounded-xl p-4 sm:p-5 flex items-center gap-3 sm:gap-5"
+            >
               <div className="w-6 sm:w-8 text-center flex-shrink-0">
                 <div className="h-6 w-6 bg-warm-100 rounded mx-auto" />
               </div>
@@ -248,7 +272,10 @@ export default function Requests({ user }: RequestsProps) {
       ) : (
         <div className="flex flex-col gap-3">
           {requests.map((req, index) => (
-            <div key={req.id} className="bg-card border border-warm-200 rounded-xl p-4 sm:p-5 flex items-center gap-3 sm:gap-5 hover:border-warm-300 transition">
+            <div
+              key={req.id}
+              className="bg-card border border-warm-200 rounded-xl p-4 sm:p-5 flex items-center gap-3 sm:gap-5 hover:border-warm-300 transition"
+            >
               <span className="text-xl sm:text-2xl font-bold text-warm-400 w-6 sm:w-8 text-center flex-shrink-0">
                 {index + 1}
               </span>
@@ -257,7 +284,9 @@ export default function Requests({ user }: RequestsProps) {
                 <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
                   <h3 className="font-semibold text-warm-900 text-sm sm:text-base truncate">{req.title}</h3>
                   {req.release_year && <span className="text-warm-500 text-xs sm:text-sm">({req.release_year})</span>}
-                  <span className={`text-xs px-2 py-0.5 rounded-full capitalize ${STATUS_STYLES[req.status] || STATUS_STYLES.pending}`}>
+                  <span
+                    className={`text-xs px-2 py-0.5 rounded-full capitalize ${STATUS_STYLES[req.status] || STATUS_STYLES.pending}`}
+                  >
                     {req.status}
                   </span>
                 </div>

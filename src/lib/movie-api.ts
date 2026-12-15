@@ -58,7 +58,10 @@ const TV_EMBED_SOURCES = [
   },
 ]
 
-export function getEmbedSources(tmdbId: number, mediaType: MediaType = 'movie'): Array<{ key: string; name: string; embedUrl: string }> {
+export function getEmbedSources(
+  tmdbId: number,
+  mediaType: MediaType = 'movie',
+): Array<{ key: string; name: string; embedUrl: string }> {
   const sources = mediaType === 'tv' ? TV_EMBED_SOURCES : MOVIE_EMBED_SOURCES
   return sources.map(s => ({
     key: s.key,
@@ -76,14 +79,44 @@ export interface MovieBoxSource {
   kind: SourceKind
 }
 
+export interface ArchiveSource {
+  url: string
+  kind: SourceKind
+  size: number
+  identifier: string
+  title: string
+}
+
+export async function fetchArchiveSource(title: string, year: string): Promise<ArchiveSource | null> {
+  try {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 12000)
+    const res = await fetch(`/api/archive?q=${encodeURIComponent(title)}&year=${encodeURIComponent(year || '')}`, {
+      signal: controller.signal,
+    })
+    clearTimeout(timeout)
+    if (!res.ok) return null
+    const data = await res.json()
+    if (!data.videoUrl) return null
+    return {
+      url: data.videoUrl,
+      kind: data.kind === 'hls' ? 'hls' : 'mp4',
+      size: Number(data.size) || 0,
+      identifier: String(data.identifier || ''),
+      title: String(data.title || title),
+    }
+  } catch {
+    return null
+  }
+}
+
 export async function fetchMovieBoxSource(title: string, year: string): Promise<MovieBoxSource | null> {
   try {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 10000)
-    const res = await fetch(
-      `/api/moviebox?q=${encodeURIComponent(title)}&year=${encodeURIComponent(year)}`,
-      { signal: controller.signal },
-    )
+    const res = await fetch(`/api/moviebox?q=${encodeURIComponent(title)}&year=${encodeURIComponent(year)}`, {
+      signal: controller.signal,
+    })
     clearTimeout(timeout)
     if (!res.ok) return null
     const data = await res.json()
@@ -93,8 +126,6 @@ export async function fetchMovieBoxSource(title: string, year: string): Promise<
     return null
   }
 }
-
-
 
 function normalizeTvShow(item: TvResult): MovieResult {
   return {
@@ -127,18 +158,44 @@ function normalizeTrendingItem(item: TrendingResult): MovieResult {
 }
 
 const MOVIE_GENRE_KEYWORDS: Record<number, string> = {
-  28: 'action', 12: 'adventure', 16: 'animation', 35: 'comedy',
-  80: 'crime', 99: 'documentary', 18: 'drama', 10751: 'family',
-  14: 'fantasy', 36: 'history', 27: 'horror', 10402: 'music',
-  9648: 'mystery', 10749: 'romance', 878: 'sci-fi', 10770: 'tv movie',
-  53: 'thriller', 10752: 'war', 37: 'western',
+  28: 'action',
+  12: 'adventure',
+  16: 'animation',
+  35: 'comedy',
+  80: 'crime',
+  99: 'documentary',
+  18: 'drama',
+  10751: 'family',
+  14: 'fantasy',
+  36: 'history',
+  27: 'horror',
+  10402: 'music',
+  9648: 'mystery',
+  10749: 'romance',
+  878: 'sci-fi',
+  10770: 'tv movie',
+  53: 'thriller',
+  10752: 'war',
+  37: 'western',
 }
 
 const TV_GENRE_KEYWORDS: Record<number, string> = {
-  10759: 'action adventure', 16: 'animation', 35: 'comedy', 80: 'crime',
-  99: 'documentary', 18: 'drama', 10751: 'family', 10762: 'kids',
-  9648: 'mystery', 10763: 'news', 10764: 'reality', 10765: 'sci-fi fantasy',
-  10766: 'soap', 10767: 'talk', 10768: 'war politics', 37: 'western',
+  10759: 'action adventure',
+  16: 'animation',
+  35: 'comedy',
+  80: 'crime',
+  99: 'documentary',
+  18: 'drama',
+  10751: 'family',
+  10762: 'kids',
+  9648: 'mystery',
+  10763: 'news',
+  10764: 'reality',
+  10765: 'sci-fi fantasy',
+  10766: 'soap',
+  10767: 'talk',
+  10768: 'war politics',
+  37: 'western',
 }
 
 async function discoverWithFallback(
@@ -197,7 +254,13 @@ export async function fetchPopularMovies(page = 1) {
 }
 
 export async function fetchDiscoverMovies(genre: number, page = 1) {
-  return discoverWithFallback(genre, page, `/discover/movie?with_genres=${genre}&sort_by=popularity.desc&page=${page}`, MOVIE_GENRE_KEYWORDS, searchMovies)
+  return discoverWithFallback(
+    genre,
+    page,
+    `/discover/movie?with_genres=${genre}&sort_by=popularity.desc&page=${page}`,
+    MOVIE_GENRE_KEYWORDS,
+    searchMovies,
+  )
 }
 
 export async function searchMovies(query: string, page = 1) {
@@ -213,33 +276,72 @@ export async function searchTv(query: string, page = 1) {
   return { ...data, results: data.results.map(normalizeTvShow) }
 }
 
+function extractBaseTitle(title: string): string {
+  const patterns = [/season\s*\d+/gi, /s\d+/gi, /part\s*\d+/gi, /p\d+/gi, /\s\d+$/gi, /\s[ivx]+$/gi]
+
+  let base = title
+  for (const pattern of patterns) {
+    base = base.replace(pattern, '').trim()
+  }
+
+  const trimEnd = base.replace(/\s+\d+$/, '')
+
+  const cleanWords = trimEnd
+    .split(' ')
+    .filter(word => !word.match(/^\d+$/))
+    .join(' ')
+
+  return cleanWords.trim()
+}
+
 function bestTitleMatch<T extends { title: string }>(results: T[], query: string): T | undefined {
   const q = query.toLowerCase()
   return (
-    results.find(r => r.title.toLowerCase() === q) ||
-    results.find(r => r.title.toLowerCase().includes(q)) ||
-    results[0]
+    results.find(r => r.title.toLowerCase() === q) || results.find(r => r.title.toLowerCase().includes(q)) || results[0]
   )
 }
 
 const TITLE_FETCH_CHUNK = 8
 
 async function resolveTitle(title: string): Promise<MovieResult | undefined> {
-  const q = title.toLowerCase()
-  const [movieRes, tvRes] = await Promise.all([
-    tmdbFetch<MovieApiResponse>(`/search/movie?query=${encodeURIComponent(title)}`),
-    tmdbFetch<TvApiResponse>(`/search/tv?query=${encodeURIComponent(title)}`),
-  ])
-  const movieResults = movieRes.results || []
-  const tvResults = (tvRes.results || []).map(normalizeTvShow)
-  const exactMovie = movieResults.find(r => r.title.toLowerCase() === q)
-  const exactTv = tvResults.find(r => r.title.toLowerCase() === q)
+  const baseTitle = extractBaseTitle(title)
+  const searchTitles = [title]
+  if (baseTitle && baseTitle !== title) {
+    searchTitles.push(baseTitle)
+  }
+
+  const promises = searchTitles.map(searchTitle => {
+    return Promise.all([
+      tmdbFetch<MovieApiResponse>(`/search/movie?query=${encodeURIComponent(searchTitle)}`),
+      tmdbFetch<TvApiResponse>(`/search/tv?query=${encodeURIComponent(searchTitle)}`),
+    ])
+  })
+
+  const allResults = await Promise.all(promises)
+  const movieResults: MovieResult[] = []
+  const tvResults: MovieResult[] = []
+
+  for (let i = 0; i < searchTitles.length; i++) {
+    const [movieRes, tvRes] = allResults[i]
+    movieResults.push(...(movieRes.results || []))
+    tvResults.push(...(tvRes.results || []).map(normalizeTvShow))
+  }
+
+  const exactMovie = movieResults.find(r => searchTitles.includes(r.title))
+  const exactTv = tvResults.find(r => searchTitles.includes(r.title))
   if (exactMovie && exactTv) {
     return exactTv.vote_count > exactMovie.vote_count ? exactTv : exactMovie
   }
   if (exactMovie) return exactMovie
   if (exactTv) return exactTv
-  return bestTitleMatch(movieResults, title) || bestTitleMatch(tvResults, title)
+
+  const bestMovie = bestTitleMatch(movieResults, title)
+  const bestTv = bestTitleMatch(tvResults, title)
+
+  if (bestMovie && bestTv) {
+    return bestTv.vote_count > bestMovie.vote_count ? bestTv : bestMovie
+  }
+  return bestMovie || bestTv
 }
 
 export async function fetchByTitles(titles: string[]): Promise<{ results: MovieResult[] }> {
@@ -296,15 +398,11 @@ export async function fetchTopRatedTv(page = 1) {
 }
 
 export async function fetchMovieDetails(id: number) {
-  return tmdbFetch<MovieDetailsResponse>(
-    `/movie/${id}?append_to_response=credits,similar,external_ids,videos`,
-  )
+  return tmdbFetch<MovieDetailsResponse>(`/movie/${id}?append_to_response=credits,similar,external_ids,videos`)
 }
 
 export async function fetchTvDetails(id: number) {
-  return tmdbFetch<TvDetailsResponse>(
-    `/tv/${id}?append_to_response=credits,similar,external_ids,videos`,
-  )
+  return tmdbFetch<TvDetailsResponse>(`/tv/${id}?append_to_response=credits,similar,external_ids,videos`)
 }
 
 export interface PersonCombinedCredit {
@@ -382,9 +480,7 @@ export function groupCreditsByYear(
 }
 
 export async function fetchPersonDetails(id: number): Promise<PersonDetailsResponse> {
-  const data = await tmdbFetch<PersonDetailsResponse>(
-    `/person/${id}?append_to_response=combined_credits`,
-  )
+  const data = await tmdbFetch<PersonDetailsResponse>(`/person/${id}?append_to_response=combined_credits`)
   return {
     ...data,
     combined_credits: {

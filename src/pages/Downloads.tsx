@@ -58,7 +58,9 @@ export default function Downloads({ user }: Props) {
         if (!cancelled) setLoading(false)
       }
     })()
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+    }
   }, [user?.id])
 
   if (loading) {
@@ -96,7 +98,9 @@ export default function Downloads({ user }: Props) {
             <div key={dl.id} className="bg-card rounded-lg overflow-hidden border border-warm-200 shadow-sm">
               <div className="aspect-[2/3] bg-warm-100 relative">
                 <img src={dl.poster_url} alt={dl.title} className="w-full h-full object-cover" loading="lazy" />
-                <span className={`absolute top-2 right-2 text-xs px-1.5 py-0.5 rounded font-bold ${qualityColors[dl.quality] || 'bg-warm-800 text-white'}`}>
+                <span
+                  className={`absolute top-2 right-2 text-xs px-1.5 py-0.5 rounded font-bold ${qualityColors[dl.quality] || 'bg-warm-800 text-white'}`}
+                >
                   {dl.quality}
                 </span>
               </div>

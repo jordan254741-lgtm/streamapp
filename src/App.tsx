@@ -35,7 +35,9 @@ function AppContent() {
       setLoading(false)
     })
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_e, session) => {
       setUser(session?.user ?? null)
     })
 
@@ -74,30 +76,12 @@ function AppContent() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/auth/callback" element={<AuthCallback />} />
-          <Route
-            path="/browse"
-            element={user ? <Browse user={user} /> : <Navigate to="/login" replace />}
-          />
-          <Route
-            path="/watch/:id"
-            element={user ? <Watch user={user} /> : <Navigate to="/login" replace />}
-          />
-          <Route
-            path="/watch/:type/:id"
-            element={user ? <Watch user={user} /> : <Navigate to="/login" replace />}
-          />
-          <Route
-            path="/person/:id"
-            element={user ? <Person user={user} /> : <Navigate to="/login" replace />}
-          />
-          <Route
-            path="/downloads"
-            element={user ? <Downloads user={user} /> : <Navigate to="/login" replace />}
-          />
-          <Route
-            path="/requests"
-            element={user ? <Requests user={user} /> : <Navigate to="/login" replace />}
-          />
+          <Route path="/browse" element={user ? <Browse user={user} /> : <Navigate to="/login" replace />} />
+          <Route path="/watch/:id" element={user ? <Watch user={user} /> : <Navigate to="/login" replace />} />
+          <Route path="/watch/:type/:id" element={user ? <Watch user={user} /> : <Navigate to="/login" replace />} />
+          <Route path="/person/:id" element={user ? <Person user={user} /> : <Navigate to="/login" replace />} />
+          <Route path="/downloads" element={user ? <Downloads user={user} /> : <Navigate to="/login" replace />} />
+          <Route path="/requests" element={user ? <Requests user={user} /> : <Navigate to="/login" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

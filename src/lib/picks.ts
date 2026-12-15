@@ -1,6 +1,6 @@
 export const PICKED_TITLES = [
   'Mr. Robot',
-  'Beauty in Black',
+  'Black in Beauty season 3',
   'Silicon Valley',
   'Game of Thrones',
   'Power Book II: Ghost',

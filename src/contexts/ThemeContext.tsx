@@ -21,7 +21,9 @@ function getStoredTheme(): Theme {
   try {
     const stored = localStorage.getItem('streamapp-theme')
     if (stored === 'light' || stored === 'dark' || stored === 'system') return stored
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   return 'system'
 }
 
@@ -37,7 +39,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const setTheme = useCallback((t: Theme) => {
     setThemeState(t)
-    try { localStorage.setItem('streamapp-theme', t) } catch { /* ignore */ }
+    try {
+      localStorage.setItem('streamapp-theme', t)
+    } catch {
+      /* ignore */
+    }
     setEffective(applyTheme(t))
   }, [])
 
@@ -55,11 +61,5 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     return () => mq.removeEventListener('change', handler)
   }, [theme])
 
-  return (
-    <ThemeContext.Provider value={{ theme, effective, setTheme, toggle }}>
-      {children}
-    </ThemeContext.Provider>
-  )
+  return <ThemeContext.Provider value={{ theme, effective, setTheme, toggle }}>{children}</ThemeContext.Provider>
 }
-
-

@@ -5,10 +5,9 @@ import { useNavigate, useParams } from 'react-router-dom'
 import ErrorBoundary from '../components/ErrorBoundary'
 import Layout from '../components/Layout'
 import SaveForLaterButton from '../components/SaveForLaterButton'
-import type { SourceKind } from '../lib/download'
 import { downloadVideo } from '../lib/download'
-import type { MovieBoxSource, MovieDetailsResponse, TvDetailsResponse } from '../lib/movie-api'
-import { fetchMovieBoxSource, fetchMovieDetails, fetchTvDetails, getEmbedSources } from '../lib/movie-api'
+import type { ArchiveSource, MovieDetailsResponse, TvDetailsResponse } from '../lib/movie-api'
+import { fetchArchiveSource, fetchMovieDetails, fetchTvDetails, getEmbedSources } from '../lib/movie-api'
 import { supabase } from '../lib/supabase'
 import type { CastMember, MediaType, Movie } from '../types'
 
@@ -66,7 +65,8 @@ export default function Watch({ user }: WatchProps) {
   const [downloadState, setDownloadState] = useState<'idle' | 'resolving' | 'downloading' | 'done'>('idle')
   const [downloadProgress, setDownloadProgress] = useState<number | null>(null)
   const [downloadNote, setDownloadNote] = useState<string | null>(null)
-  const [movieBoxSource, setMovieBoxSource] = useState<MovieBoxSource | null>(null)
+  const [archiveSource, setArchiveSource] = useState<ArchiveSource | null>(null)
+  const [archiveChecked, setArchiveChecked] = useState(false)
   const abortControllerRef = useRef<AbortController | null>(null)
 
   const isTv = isTvRoute(routeType)
@@ -82,9 +82,7 @@ export default function Watch({ user }: WatchProps) {
         const data = isTv ? await fetchTvDetails(tmdbId) : await fetchMovieDetails(tmdbId)
         if (cancelled) return
 
-        const title = isTv
-          ? (data as TvDetailsResponse).name
-          : (data as MovieDetailsResponse).title
+        const title = isTv ? (data as TvDetailsResponse).name : (data as MovieDetailsResponse).title
         const releaseDate = isTv
           ? (data as TvDetailsResponse).first_air_date || ''
           : (data as MovieDetailsResponse).release_date
@@ -108,20 +106,23 @@ export default function Watch({ user }: WatchProps) {
         if (cancelled) return
 
         const year = releaseDate ? releaseDate.split('-')[0] : ''
-        const mb = await fetchMovieBoxSource(title, year)
         if (cancelled) return
-        setMovieBoxSource(mb)
-        // Only offer MovieBox as an in-page player source for plain MP4s;
-        // browsers can't natively play HLS (m3u8) — those stay download-only.
-        if (mb && mb.kind === 'mp4') {
-          embedSources.unshift({ key: 'moviebox', name: 'MovieBox', embedUrl: mb.url })
-        }
 
         setSources(embedSources)
         setActiveSource(prev => {
           if (embedSources.length === 0) return prev
           return embedSources.some(s => s.key === prev) ? prev : embedSources[0].key
         })
+
+        if (!isTv) {
+          fetchArchiveSource(title, year).then(src => {
+            if (cancelled) return
+            setArchiveSource(src)
+            setArchiveChecked(true)
+          })
+        } else {
+          setArchiveChecked(true)
+        }
       } catch (err) {
         if (cancelled) return
         console.error('Failed to load:', err)
@@ -130,11 +131,12 @@ export default function Watch({ user }: WatchProps) {
       }
     }
     load()
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+    }
   }, [id, isTv, mediaType])
 
   const activeSourceData = sources.find(s => s.key === activeSource)
-  const isMovieBoxSource = activeSource === 'moviebox'
 
   const handleSourceChange = (key: string) => {
     setActiveSource(key)
@@ -149,7 +151,7 @@ export default function Watch({ user }: WatchProps) {
   }
 
   const handleDownload = async () => {
-    if (!media || downloadState === 'resolving' || downloadState === 'downloading') return
+    if (!media || !archiveSource || downloadState === 'resolving' || downloadState === 'downloading') return
     setDownloadNote(null)
     setDownloadProgress(null)
 
@@ -157,31 +159,20 @@ export default function Watch({ user }: WatchProps) {
     abortControllerRef.current = abortController
     const abortSignal = abortController.signal
 
-    setDownloadState('resolving')
+    setDownloadState('downloading')
     try {
-      let source = movieBoxSource
-      if (!source) {
-        source = await fetchMovieBoxSource(
-          media.title,
-          media.release_date ? media.release_date.split('-')[0] : '',
-        )
-        if (source) setMovieBoxSource(source)
-      }
-
-      if (!source) {
-        setDownloadState('idle')
-        abortControllerRef.current = null
-        setDownloadNote('No direct download source is available for this title. Try the "Save for Later" queue instead.')
-        return
-      }
-
-      setDownloadState('downloading')
       const yearStr = media.release_date ? media.release_date.split('-')[0] : ''
-      const ext = source.kind === 'hls' ? '.ts' : '.mp4'
+      const ext = archiveSource.kind === 'hls' ? '.ts' : '.mp4'
       const filename = `${sanitizeFilename(media.title)}${yearStr ? ` (${yearStr})` : ''}${ext}`
-      const result = await downloadVideo(source.url, filename, source.kind as SourceKind, (received, total) => {
-        setDownloadProgress(total ? Math.min(100, Math.round((received / total) * 100)) : null)
-      }, abortSignal)
+      const result = await downloadVideo(
+        archiveSource.url,
+        filename,
+        archiveSource.kind,
+        (received, total) => {
+          setDownloadProgress(total ? Math.min(100, Math.round((received / total) * 100)) : null)
+        },
+        abortSignal,
+      )
 
       await supabase.from('downloads').insert({
         user_id: user.id,
@@ -192,13 +183,12 @@ export default function Watch({ user }: WatchProps) {
         status: 'completed',
       })
 
-      const previewHint = result.likelyPreview ? ' (short preview clip — full files are VIP-gated on MovieBox)' : ''
       setDownloadState('done')
       abortControllerRef.current = null
       setDownloadNote(
         result.mode === 'saved-to-folder'
-          ? `Saved "${filename}" to your chosen folder.${previewHint}`
-          : `Saved "${filename}" to your browser's Downloads folder.${previewHint}`,
+          ? `Saved "${filename}" to your chosen folder.`
+          : `Saved "${filename}" to your browser's Downloads folder.`,
       )
     } catch (err) {
       console.error('Download failed:', err)
@@ -208,7 +198,7 @@ export default function Watch({ user }: WatchProps) {
         setDownloadNote('Download cancelled.')
         return
       }
-      setDownloadNote('Download failed. The source may be unavailable — try again or pick another source.')
+      setDownloadNote('Download failed. The source may be unavailable — try again later.')
     }
   }
 
@@ -216,12 +206,12 @@ export default function Watch({ user }: WatchProps) {
     downloadState === 'resolving'
       ? 'Finding source...'
       : downloadState === 'downloading'
-      ? downloadProgress !== null
-        ? `Downloading ${downloadProgress}%`
-        : 'Downloading...'
-      : downloadState === 'done'
-      ? '✓ Downloaded'
-      : 'Download'
+        ? downloadProgress !== null
+          ? `Downloading ${downloadProgress}%`
+          : 'Downloading...'
+        : downloadState === 'done'
+          ? '✓ Downloaded'
+          : 'Download'
 
   if (loading) {
     return (
@@ -290,22 +280,17 @@ export default function Watch({ user }: WatchProps) {
                     key={s.key}
                     onClick={() => handleSourceChange(s.key)}
                     className={`px-3 py-1.5 text-sm rounded font-medium whitespace-nowrap transition-colors ${
-                      activeSource === s.key
-                        ? 'bg-crimson text-white'
-                        : 'bg-warm-700 text-warm-300 hover:bg-warm-600'
+                      activeSource === s.key ? 'bg-crimson text-white' : 'bg-warm-700 text-warm-300 hover:bg-warm-600'
                     }`}
                   >
                     {s.name}
                   </button>
                 ))}
-                {isMovieBoxSource && (
-                  <span className="text-xs text-warm-500 ml-auto hidden sm:inline">Preview clip</span>
-                )}
               </div>
             )}
 
             <div className="relative aspect-video">
-              {iframeLoading && !isMovieBoxSource && (
+              {iframeLoading && (
                 <div className="absolute inset-0 flex items-center justify-center bg-warm-900 z-10">
                   <div className="flex flex-col items-center gap-2">
                     <div className="w-8 h-8 border-4 border-crimson border-t-transparent rounded-full animate-spin" />
@@ -318,7 +303,10 @@ export default function Watch({ user }: WatchProps) {
                 <div className="absolute inset-0 flex items-center justify-center bg-warm-800 z-10 flex-col gap-2">
                   <p className="text-warm-400 text-sm">Failed to load.</p>
                   <button
-                    onClick={() => { setLoadError(false); setIframeLoading(true) }}
+                    onClick={() => {
+                      setLoadError(false)
+                      setIframeLoading(true)
+                    }}
                     className="px-3 py-1.5 text-sm bg-crimson text-white rounded hover:bg-crimson-dark transition"
                   >
                     Retry
@@ -326,14 +314,7 @@ export default function Watch({ user }: WatchProps) {
                 </div>
               )}
 
-              {activeSourceData && isMovieBoxSource ? (
-                <video
-                  src={activeSourceData.embedUrl}
-                  controls
-                  className="w-full h-full"
-                  onError={() => setLoadError(true)}
-                />
-              ) : activeSourceData ? (
+              {activeSourceData ? (
                 <iframe
                   ref={iframeRef}
                   src={activeSourceData.embedUrl}
@@ -362,9 +343,7 @@ export default function Watch({ user }: WatchProps) {
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1">
               <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-warm-900">{media.title}</h1>
-              {isTv && (
-                <span className="bg-crimson text-white text-xs font-bold px-2 py-0.5 rounded">TV</span>
-              )}
+              {isTv && <span className="bg-crimson text-white text-xs font-bold px-2 py-0.5 rounded">TV</span>}
             </div>
             <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-4 text-sm">
               <span className="text-yellow-600 font-bold">★ {rating}</span>
@@ -394,11 +373,13 @@ export default function Watch({ user }: WatchProps) {
                   user={user}
                 />
               )}
-              {downloadState !== 'done' ? (
+              {downloadState === 'done' ? (
+                <span className="text-green-700 text-sm font-medium">✓ Downloaded</span>
+              ) : archiveSource ? (
                 <>
                   <button
                     onClick={handleDownload}
-                    disabled={downloadState === 'resolving' || downloadState === 'downloading'}
+                    disabled={downloadState === 'downloading'}
                     className="bg-crimson hover:bg-crimson-hover disabled:opacity-60 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg font-medium transition"
                   >
                     {downloadLabel}
@@ -413,7 +394,11 @@ export default function Watch({ user }: WatchProps) {
                   )}
                 </>
               ) : (
-                <span className="text-green-700 text-sm font-medium">✓ Downloaded</span>
+                <span className="text-warm-500 text-sm">
+                  {archiveChecked
+                    ? 'No legal full-length download available for this title.'
+                    : 'Checking for a legal full-length download…'}
+                </span>
               )}
             </div>
             {downloadNote && (
@@ -443,7 +428,9 @@ export default function Watch({ user }: WatchProps) {
                     alt={person.name}
                     className="w-full aspect-[2/3] object-cover rounded-lg mb-1 group-hover:opacity-80 transition-opacity"
                   />
-                  <p className="text-sm text-warm-700 line-clamp-2 group-hover:text-crimson transition-colors">{person.name}</p>
+                  <p className="text-sm text-warm-700 line-clamp-2 group-hover:text-crimson transition-colors">
+                    {person.name}
+                  </p>
                   <p className="text-xs text-warm-500 line-clamp-1">{person.character}</p>
                 </div>
               ))}

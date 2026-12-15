@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 
 import { downloadVideo } from '../../lib/download'
-import { fetchMovieBoxSource } from '../../lib/movie-api'
+import { fetchArchiveSource } from '../../lib/movie-api'
 import type { Movie } from '../../types'
 
 const IMAGE_BASE = 'https://image.tmdb.org/t/p/w500'
@@ -21,13 +21,13 @@ export default function MovieCard({ movie, onClick }: MovieCardProps) {
     const filenameBase = `${sanitizeFilename(movie.title)}${year ? ` (${year})` : ''}`
 
     try {
-      const mb = await fetchMovieBoxSource(movie.title, year)
-      if (!mb) {
-        alert('No download source is available for this title.')
+      const source = await fetchArchiveSource(movie.title, year)
+      if (!source) {
+        alert('No legal full-length download is available for this title.')
         return
       }
-      const ext = mb.kind === 'hls' ? '.ts' : '.mp4'
-      await downloadVideo(mb.url, `${filenameBase}${ext}`, mb.kind, () => {}, abortController.signal)
+      const ext = source.kind === 'hls' ? '.ts' : '.mp4'
+      await downloadVideo(source.url, `${filenameBase}${ext}`, source.kind, () => {}, abortController.signal)
     } catch (err) {
       console.error('Download failed:', err)
       alert('Download failed. The source may be unavailable.')
@@ -42,7 +42,7 @@ export default function MovieCard({ movie, onClick }: MovieCardProps) {
 
   return (
     <div
-      onClick={() => onClick ? onClick() : navigate(`/watch/${movie.id}`)}
+      onClick={() => (onClick ? onClick() : navigate(`/watch/${movie.id}`))}
       className="group cursor-pointer rounded-lg overflow-hidden bg-card border border-warm-200 hover:scale-105 hover:shadow-xl transition-all duration-200"
     >
       <div className="relative aspect-[2/3] overflow-hidden">
@@ -57,7 +57,10 @@ export default function MovieCard({ movie, onClick }: MovieCardProps) {
         </div>
         <div className="absolute bottom-2 left-2 bg-warm-900/80 text-white text-xs font-bold px-2 py-1 rounded">
           <button
-            onClick={e => { e.stopPropagation(); handleDownload() }}
+            onClick={e => {
+              e.stopPropagation()
+              handleDownload()
+            }}
             className="hover:text-crimson transition"
             aria-label="Download movie"
           >
@@ -69,7 +72,9 @@ export default function MovieCard({ movie, onClick }: MovieCardProps) {
         </div>
       </div>
       <div className="p-2 sm:p-3">
-        <h3 className="text-warm-900 font-semibold text-sm sm:text-base leading-tight line-clamp-2 mb-1">{movie.title}</h3>
+        <h3 className="text-warm-900 font-semibold text-sm sm:text-base leading-tight line-clamp-2 mb-1">
+          {movie.title}
+        </h3>
         <p className="text-warm-500 text-xs sm:text-sm">{year}</p>
       </div>
     </div>

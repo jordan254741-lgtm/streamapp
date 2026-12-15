@@ -40,17 +40,32 @@ async function fetchWithTimeout(url: string, signal?: AbortSignal): Promise<Resp
   }
 }
 
+async function fetchRange(url: string, start: number, end: number, signal?: AbortSignal): Promise<Response> {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT)
+  const signals = signal ? [signal, controller.signal] : [controller.signal]
+  const combinedSignal = AbortSignal.any(signals)
+  try {
+    return await fetch(url, {
+      headers: { Range: `bytes=${start}-${end}` },
+      signal: combinedSignal,
+    })
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
 async function streamBlobToFilePicker(blob: Blob, suggestedName: string): Promise<void> {
   const picker = getSaveFilePicker()
   if (!picker) throw new Error('File System Access API not supported')
   const handle = await picker({
     suggestedName,
-    types: [{
-      description: 'Video',
-      accept: suggestedName.endsWith('.ts')
-        ? { 'video/mp2t': ['.ts'] }
-        : { 'video/mp4': ['.mp4'] },
-    }],
+    types: [
+      {
+        description: 'Video',
+        accept: suggestedName.endsWith('.ts') ? { 'video/mp2t': ['.ts'] } : { 'video/mp4': ['.mp4'] },
+      },
+    ],
   })
   const writable = await handle.createWritable()
   try {
@@ -71,11 +86,7 @@ function saveBlobViaAnchor(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
 }
 
-async function fetchWithProgress(
-  url: string,
-  onProgress?: ProgressCallback,
-  signal?: AbortSignal,
-): Promise<Blob> {
+async function fetchWithProgress(url: string, onProgress?: ProgressCallback, signal?: AbortSignal): Promise<Blob> {
   const res = await fetchWithTimeout(url, signal)
   if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`)
   const totalHeader = res.headers.get('content-length')
@@ -132,7 +143,10 @@ async function parseM3u8(url: string, signal?: AbortSignal): Promise<ParsedM3u8>
       let uri = ''
       for (let j = i + 1; j < lines.length; j++) {
         const line = lines[j].trim()
-        if (line && !line.startsWith('#')) { uri = line; break }
+        if (line && !line.startsWith('#')) {
+          uri = line
+          break
+        }
       }
       if (uri && (!best || bw > best.bw)) best = { bw, uri }
     }
@@ -180,15 +194,14 @@ function absolutize(uri: string, baseUrl: string): string {
 
 const MAX_SEGMENTS = 5000
 
-async function downloadHls(
-  playlistUrl: string,
-  onProgress?: ProgressCallback,
-  signal?: AbortSignal,
-): Promise<Blob> {
+async function downloadHls(playlistUrl: string, onProgress?: ProgressCallback, signal?: AbortSignal): Promise<Blob> {
   let current = playlistUrl
   for (let depth = 0; depth < 3; depth++) {
     const parsed = await parseM3u8(current, signal)
-    if (parsed.variantUrl) { current = parsed.variantUrl; continue }
+    if (parsed.variantUrl) {
+      current = parsed.variantUrl
+      continue
+    }
     if (parsed.segments.length === 0) throw new Error('Playlist contains no segments')
     if (parsed.segments.length > MAX_SEGMENTS) throw new Error('Stream too long to download')
 
@@ -276,6 +289,71 @@ function proxyMediaUrl(url: string): string {
   return `/api/moviebox?stream=${encodeURIComponent(url)}`
 }
 
+function isArchiveHost(url: string): boolean {
+  try {
+    return /(^|\.)archive\.org$/i.test(new URL(url, window.location.href).hostname)
+  } catch {
+    return false
+  }
+}
+
+const ARCHIVE_CHUNK_SIZE = 4 * 1024 * 1024
+
+/**
+ * archive.org sends no CORS headers, so the browser cannot read it directly and
+ * public-domain films are often hundreds of MB (beyond a serverless response
+ * cap). Fetch the film through our proxy in Range chunks and assemble a Blob,
+ * keeping every request small enough to succeed on free hosting tiers.
+ */
+async function fetchArchiveChunked(
+  url: string,
+  filename: string,
+  onProgress?: ProgressCallback,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const proxy = `/api/archive?stream=${encodeURIComponent(url)}&filename=${encodeURIComponent(filename)}`
+  const parts: BlobPart[] = []
+  let received = 0
+  let total: number | null = null
+  let start = 0
+
+  for (;;) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+    const chunkStart = start
+    const chunkEnd = chunkStart + ARCHIVE_CHUNK_SIZE - 1
+    const expected = chunkEnd - chunkStart + 1
+
+    const res = await fetchRange(proxy, chunkStart, chunkEnd, signal)
+    if (!res.ok && res.status !== 206) throw new Error(`Download failed (HTTP ${res.status})`)
+
+    if (total === null) {
+      const contentRange = res.headers.get('content-range')
+      if (contentRange) {
+        const m = contentRange.match(/\/(\d+)\s*$/)
+        if (m) total = Number(m[1])
+      } else if (res.status === 200) {
+        const len = res.headers.get('content-length')
+        if (len) total = Number(len)
+      }
+    }
+
+    const buf = new Uint8Array(await res.arrayBuffer())
+    if (buf.byteLength === 0) break
+
+    parts.push(buf)
+    received += buf.byteLength
+    start += buf.byteLength
+    onProgress?.(received, total)
+
+    if (total !== null && received >= total) break
+    if (buf.byteLength < expected) break
+  }
+
+  if (parts.length === 0) throw new Error('Download returned no data')
+  onProgress?.(received, total ?? received)
+  return new Blob(parts, { type: 'video/mp4' })
+}
+
 export async function downloadVideo(
   url: string,
   suggestedName: string,
@@ -287,6 +365,8 @@ export async function downloadVideo(
 
   if (kind === 'hls') {
     blob = await downloadHls(url, onProgress, signal)
+  } else if (isArchiveHost(url)) {
+    blob = await fetchArchiveChunked(url, suggestedName, onProgress, signal)
   } else {
     blob = await fetchWithProgress(proxyMediaUrl(url), onProgress, signal)
   }

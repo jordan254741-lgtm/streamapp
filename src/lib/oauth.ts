@@ -2,9 +2,7 @@ import { supabase } from './supabase'
 
 export type OAuthProvider = 'google' | 'github' | 'apple'
 
-export type OAuthOutcome =
-  | { status: 'redirecting' }
-  | { status: 'error'; message: string }
+export type OAuthOutcome = { status: 'redirecting' } | { status: 'error'; message: string }
 
 async function providerAvailable(authorizeUrl: string): Promise<boolean> {
   try {
@@ -15,10 +13,7 @@ async function providerAvailable(authorizeUrl: string): Promise<boolean> {
   }
 }
 
-export async function signInWithProvider(
-  provider: OAuthProvider,
-  redirectTo: string,
-): Promise<OAuthOutcome> {
+export async function signInWithProvider(provider: OAuthProvider, redirectTo: string): Promise<OAuthOutcome> {
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider,
     options: { redirectTo, skipBrowserRedirect: true },

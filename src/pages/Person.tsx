@@ -3,11 +3,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 
 import Layout from '../components/Layout'
-import {
-  fetchPersonDetails,
-  groupCreditsByYear,
-  type PersonDetailsResponse,
-} from '../lib/movie-api'
+import { fetchPersonDetails, groupCreditsByYear, type PersonDetailsResponse } from '../lib/movie-api'
 
 const IMG = 'https://image.tmdb.org/t/p'
 
@@ -56,7 +52,9 @@ export default function Person({ user }: PersonProps) {
       }
     }
     load()
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+    }
   }, [id])
 
   if (loading) {
@@ -147,7 +145,9 @@ export default function Person({ user }: PersonProps) {
               </p>
             </div>
             <div className="mt-4">
-              <p className={`text-sm leading-relaxed text-warm-700 whitespace-pre-line ${!bioExpanded && isLongBio ? 'line-clamp-4' : ''}`}>
+              <p
+                className={`text-sm leading-relaxed text-warm-700 whitespace-pre-line ${!bioExpanded && isLongBio ? 'line-clamp-4' : ''}`}
+              >
                 {bio}
               </p>
               {isLongBio && (

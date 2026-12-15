@@ -3,44 +3,45 @@
 @tailwind utilities;
 
 :root {
-  --warm-50: #FCF6F5;
-  --warm-100: #F5EDEA;
-  --warm-200: #EDE6E4;
-  --warm-300: #E0D5D3;
-  --warm-400: #C4B5B3;
-  --warm-500: #A89A98;
-  --warm-600: #8A7878;
-  --warm-700: #6B5050;
-  --warm-800: #4A3535;
-  --warm-900: #2D2020;
+  --warm-50: #fcf6f5;
+  --warm-100: #f5edea;
+  --warm-200: #ede6e4;
+  --warm-300: #e0d5d3;
+  --warm-400: #c4b5b3;
+  --warm-500: #a89a98;
+  --warm-600: #8a7878;
+  --warm-700: #6b5050;
+  --warm-800: #4a3535;
+  --warm-900: #2d2020;
   --crimson: #990011;
-  --crimson-hover: #7A000E;
+  --crimson-hover: #7a000e;
   --card: #ffffff;
 }
 
 html.dark {
   --warm-50: #141414;
-  --warm-100: #1A1A1A;
-  --warm-200: #1E1E1E;
+  --warm-100: #1a1a1a;
+  --warm-200: #1e1e1e;
   --warm-300: #262626;
   --warm-400: #333333;
   --warm-500: #555555;
   --warm-600: #808080;
-  --warm-700: #A0A0A0;
-  --warm-800: #D0D0D0;
-  --warm-900: #F0F0F0;
-  --crimson: #E04545;
-  --crimson-hover: #CC3838;
-  --card: #1E1E1E;
+  --warm-700: #a0a0a0;
+  --warm-800: #d0d0d0;
+  --warm-900: #f0f0f0;
+  --crimson: #e04545;
+  --crimson-hover: #cc3838;
+  --card: #1e1e1e;
 }
 
 *,
 *::before,
 *::after {
-  transition: background-color 0.2s ease,
-              color 0.2s ease,
-              border-color 0.2s ease,
-              box-shadow 0.2s ease;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -54,7 +55,7 @@ html.dark {
 @layer utilities {
   .scrollbar-thin {
     scrollbar-width: thin;
-    scrollbar-color: #D0C8C6 transparent;
+    scrollbar-color: #d0c8c6 transparent;
   }
   .scrollbar-thin::-webkit-scrollbar {
     width: 6px;
@@ -64,14 +65,14 @@ html.dark {
     background: transparent;
   }
   .scrollbar-thin::-webkit-scrollbar-thumb {
-    background-color: #D0C8C6;
+    background-color: #d0c8c6;
     border-radius: 3px;
   }
 }
 
 html {
   scrollbar-width: thin;
-  scrollbar-color: #D0C8C6 transparent;
+  scrollbar-color: #d0c8c6 transparent;
 }
 
 html.dark .scrollbar-thin {

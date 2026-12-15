@@ -13,13 +13,9 @@ export default function AuthCallback() {
   const authType = searchParams.get('type') ?? 'login'
   const isRegister = authType === 'register'
   const loadingTitle = isRegister ? 'Creating your account...' : 'Completing authentication...'
-  const loadingDesc = isRegister
-    ? 'Please wait while we set up your new account'
-    : 'Please wait while we sign you in'
+  const loadingDesc = isRegister ? 'Please wait while we set up your new account' : 'Please wait while we sign you in'
   const successTitle = isRegister ? 'Account created!' : 'Signed in successfully!'
-  const successDesc = isRegister
-    ? 'Welcome aboard! Redirecting to browse...'
-    : 'Redirecting to your destination...'
+  const successDesc = isRegister ? 'Welcome aboard! Redirecting to browse...' : 'Redirecting to your destination...'
 
   useEffect(() => {
     const code = searchParams.get('code')
@@ -29,7 +25,8 @@ export default function AuthCallback() {
 
     if (code) {
       setIsLoading(true)
-      supabase.auth.exchangeCodeForSession(code)
+      supabase.auth
+        .exchangeCodeForSession(code)
         .then(({ error: exchangeError }) => {
           if (cancelled) return
           setIsLoading(false)
@@ -53,7 +50,9 @@ export default function AuthCallback() {
       navigate(next, { replace: true })
     }
 
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+    }
   }, [searchParams, navigate])
 
   return (
@@ -62,7 +61,12 @@ export default function AuthCallback() {
         <div className="bg-card border border-crimson/30 rounded-xl p-8 max-w-lg text-center shadow-lg">
           <div className="w-14 h-14 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
             <svg className="w-7 h-7 text-crimson" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"
+              />
             </svg>
           </div>
           <h1 className="text-2xl font-bold text-crimson mb-2">Authentication Error</h1>
